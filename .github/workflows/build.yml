@@ -1,6 +1,11 @@
 name: Start Reforge
 
+permissions:
+  contents: read
+
 on:
+  push:
+    branches: [build-sweet-aa0a994]
   workflow_dispatch:
     inputs:
       build_type:
@@ -40,6 +45,7 @@ jobs:
       run: |
         sudo apt-get update
         sudo apt-get install -y \
+          device-tree-compiler \
           bc \
           cpio \
           flex \
@@ -70,7 +76,7 @@ jobs:
 
         mkdir -p clang
 
-        if [[ "${{ github.event.inputs.compiler }}" == "Neutron-Clang" ]]; then
+        if [[ "${{ github.event.inputs.compiler || 'AOSP-Clang' }}" == "Neutron-Clang" ]]; then
 
           echo "Using Neutron Clang"
 
@@ -149,7 +155,7 @@ jobs:
             done
         }
 
-        if [[ "${{ github.event.inputs.build_type }}" == "AOSP" ]]; then
+        if [[ "${{ github.event.inputs.build_type || 'MIUI-OOS' }}" == "AOSP" ]]; then
             apply_panel_dimensions 69 156
         else
             apply_panel_dimensions 695 1546
@@ -182,8 +188,8 @@ jobs:
         echo "========================================="
         echo "       Reforge Kernel Compilation"
         echo "========================================="
-        echo "Build type : ${{ github.event.inputs.build_type }}"
-        echo "Compiler   : ${{ github.event.inputs.compiler }}"
+        echo "Build type : ${{ github.event.inputs.build_type || 'MIUI-OOS' }}"
+        echo "Compiler   : ${{ github.event.inputs.compiler || 'AOSP-Clang' }}"
         echo "Date       : $BUILD_DATE"
         echo "Jobs       : $(nproc --all)"
         echo
@@ -191,6 +197,8 @@ jobs:
         echo "========================================="
 
         make O=out ARCH=arm64 sweet_defconfig
+        grep -Fx CONFIG_MACH_XIAOMI_SWEET=y out/.config
+        grep -Fx CONFIG_KSU=y out/.config
 
         make \
           -j"$(nproc --all)" \
@@ -245,15 +253,18 @@ jobs:
         cp out/arch/arm64/boot/dtbo.img AnyKernel3/dtbo.img
         cp out/arch/arm64/boot/dtb.img AnyKernel3/dtb.img
 
+        gzip -dc AnyKernel3/Image.gz > /tmp/kernel-image
+        grep -aFq "SWEET_TRIAL" /tmp/kernel-image
         cd AnyKernel3
 
         zip -r9 \
-          "../Reforge-${{ github.ref_name }}-${{ env.BUILD_TIME }}.zip" \
+          "../Nothing-Kernel-sweet-MIUI-OOS-aa0a994-${{ env.BUILD_TIME }}.zip" \
           . \
           -x ".git/*"
 
     - name: 📤 Upload Flashable Zip
       uses: actions/upload-artifact@v5
       with:
-        name: Reforge-${{ github.ref_name }}-${{ env.BUILD_TIME }}
-        path: Reforge-${{ github.ref_name }}-${{ env.BUILD_TIME }}.zip
+        name: Nothing-Kernel-sweet-MIUI-OOS-aa0a994-${{ env.BUILD_TIME }}
+        path: Nothing-Kernel-sweet-MIUI-OOS-aa0a994-${{ env.BUILD_TIME }}.zip
+        if-no-files-found: error
