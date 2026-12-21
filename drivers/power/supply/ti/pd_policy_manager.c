@@ -1808,6 +1808,10 @@ static int usbpd_pm_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct usbpd_pm *pdpm;
 
+	/* Also refuse pump operation with an older overlay. */
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		return -ENODEV;
+
 	pr_info("%s enter\n", __func__);
 
 	pdpm = kzalloc(sizeof(struct usbpd_pm), GFP_KERNEL);

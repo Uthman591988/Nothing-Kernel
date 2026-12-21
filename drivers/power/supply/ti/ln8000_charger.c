@@ -965,6 +965,9 @@ static int psy_chg_set_charging_enable(struct ln8000_info *info, int val)
 {
     int op_mode;
 
+    if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET) && val)
+        return -EPERM;
+
     if (val) {
         ln_info("start charging\n");
         op_mode = LN8000_OPMODE_SWITCHING;
@@ -1133,6 +1136,9 @@ static int write_reg(void *data, u64 val)
     struct ln8000_info *info = data;
     int ret;
     u8 temp = (u8) val;
+
+    if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+        return -EPERM;
 
     ret = regmap_write(info->regmap, info->debug_address, temp);
     if (ret) {

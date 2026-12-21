@@ -15,6 +15,11 @@
 
 #ifndef __SMB5_CHARGER_H
 #define __SMB5_CHARGER_H
+/* Stock-cell trial. Keep these ceilings independent of the boot overlay. */
+#define SWEET_TRIAL_FV_UV    4200000
+#define SWEET_TRIAL_FCC_UA   6000000
+#define SWEET_TRIAL_RCHG_UV  4050000
+
 #include <linux/alarmtimer.h>
 #include <linux/ktime.h>
 #include <linux/types.h>

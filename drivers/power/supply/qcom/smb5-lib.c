@@ -731,6 +731,7 @@ int smblib_set_opt_switcher_freq(struct smb_charger *chg, int fsw_khz)
 int smblib_set_charge_param(struct smb_charger *chg,
 			    struct smb_chg_param *param, int val_u)
 {
+	const int requested = val_u;
 	int rc = 0;
 	u8 val_raw;
 	union power_supply_propval val = {0,};
@@ -766,6 +767,14 @@ int smblib_set_charge_param(struct smb_charger *chg,
 		val_u = *chg->mtbf_icl; /* rise icl, because MTBF test consume high power */
 	}
 
+	/* Last stop after calibration. Do not raise a lower thermal vote. */
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
+		if (param->reg == CHGR_FLOAT_VOLTAGE_CFG_REG)
+			val_u = min(min(requested, val_u), SWEET_TRIAL_FV_UV);
+		if (param->reg == CHGR_FAST_CHARGE_CURRENT_CFG_REG)
+			val_u = min(min(requested, val_u), SWEET_TRIAL_FCC_UA);
+	}
+
 	if (param->set_proc) {
 		rc = param->set_proc(param, val_u, &val_raw);
 		if (rc < 0)
@@ -790,6 +799,13 @@ int smblib_set_charge_param(struct smb_charger *chg,
 			param->name, val_raw, param->reg, rc);
 		return rc;
 	}
+
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET) &&
+	    (param->reg == CHGR_FLOAT_VOLTAGE_CFG_REG ||
+	     param->reg == CHGR_FAST_CHARGE_CURRENT_CFG_REG))
+		pr_notice_ratelimited("SWEET_TRIAL %s request=%d programmed=%d\n",
+			param->reg == CHGR_FLOAT_VOLTAGE_CFG_REG ? "FV_uV" : "FCC_uA",
+			requested, param->min_u + (int)val_raw * param->step_u);
 
 	smblib_dbg(chg, PR_OEM, "%s = %d (0x%02x)\n",
 		   param->name, val_u, val_raw);
@@ -1921,6 +1937,8 @@ int smblib_set_recharge_volt(struct smb_charger *chg, int volt)
 	int rc = 0;
 	u32 temp = 0;
 
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		volt = min(volt, SWEET_TRIAL_RCHG_UV);
 	temp = VBAT_TO_VRAW_ADC(volt/1000);
 	pr_info("%s recharge volt = %d, temp = %d\n\n", __func__, volt, temp);
 	temp = ((temp & 0xFF00) >> 8) | ((temp & 0xFF) << 8);
@@ -4280,6 +4298,19 @@ static void smblib_fcc_taper_work(struct work_struct *work)
 		if (chg->fcc_votable)
 			vote(chg->fcc_votable, FCC_TAPER_FCC_VOTER, true, effective_fcc_taper * 1000);
 	} else if (curr_volt_uv >= float_volt_uv) {
+		/* Keep taper reduction, never force a higher voltage. Use the
+		 * minimum-vote path so that a lower thermal limit still wins.
+		 */
+		if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
+			int delta = batt_temp < BATT_QG_COLD_THRESHOLD ? 20000 : 10000;
+			int floor_uv = float_volt_uv <= 4100000 ? 4090000 :
+				       SWEET_TRIAL_FV_UV - delta;
+			int next_uv = max(float_volt_uv - delta, floor_uv);
+
+			if (chg->fv_votable && next_uv < float_volt_uv)
+				vote(chg->fv_votable, FCC_TAPER_FCC_VOTER, true, next_uv);
+			goto skip_staper;
+		}
 		if (batt_temp < BATT_QG_COLD_THRESHOLD) {
 			if ((float_volt_uv-20000) < 4430000)
 				float_volt_uv = 4430000;

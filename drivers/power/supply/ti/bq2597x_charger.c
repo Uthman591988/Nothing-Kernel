@@ -1804,6 +1804,17 @@ static int bq2597x_init_regulation(struct bq2597x *bq)
 
 static int bq2597x_init_device(struct bq2597x *bq)
 {
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
+		bool enabled = true;
+		int rc = bq2597x_enable_charge(bq, false);
+
+		if (rc < 0)
+			return rc;
+		rc = bq2597x_check_charge_enabled(bq, &enabled);
+		if (rc < 0 || enabled)
+			return rc < 0 ? rc : -EIO;
+	}
+
 	bq2597x_enable_wdt(bq, false);
 
 	bq2597x_set_ss_timeout(bq, 100000);
@@ -1869,6 +1880,9 @@ static ssize_t bq2597x_store_register(struct device *dev,
 	int ret;
 	unsigned int reg;
 	unsigned int val;
+
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		return -EPERM;
 
 	ret = sscanf(buf, "%x %x", &reg, &val);
 	if (ret == 2 && reg <= 0x2A)
@@ -2063,6 +2077,8 @@ static int bq2597x_charger_set_property(struct power_supply *psy,
 
 	switch (prop) {
 	case POWER_SUPPLY_PROP_CHARGING_ENABLED:
+		if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET) && val->intval)
+			return -EPERM;
 		bq2597x_enable_charge(bq, val->intval);
 		bq2597x_check_charge_enabled(bq, &bq->charge_enabled);
 		bq_info("POWER_SUPPLY_PROP_CHARGING_ENABLED: %s\n",

@@ -628,6 +628,9 @@ static int smb5_parse_dt(struct smb5 *chip)
 	if (rc < 0)
 		chip->dt.batt_profile_fcc_ua = -EINVAL;
 
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		chip->dt.batt_profile_fcc_ua = min(chip->dt.batt_profile_fcc_ua,
+						   SWEET_TRIAL_FCC_UA);
 	chg->batt_profile_fcc_ua = chip->dt.batt_profile_fcc_ua;
 
 	rc = of_property_read_u32(node,
@@ -644,6 +647,12 @@ static int smb5_parse_dt(struct smb5 *chip)
 				"qcom,fv-max-uv", &chip->dt.batt_profile_fv_uv);
 	if (rc < 0)
 		chip->dt.batt_profile_fv_uv = -EINVAL;
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
+		chip->dt.batt_profile_fv_uv = min(chip->dt.batt_profile_fv_uv,
+						  SWEET_TRIAL_FV_UV);
+		pr_notice("SWEET_TRIAL main only FV=%d FCC=%d\n",
+			  chip->dt.batt_profile_fv_uv, chip->dt.batt_profile_fcc_ua);
+	}
 
 	rc = of_property_read_u32(node,
 				"qcom,usb-icl-ua", &chip->dt.usb_icl_ua);
@@ -889,6 +898,9 @@ static int smb5_parse_dt(struct smb5 *chip)
 	chip->dt.auto_recharge_vbat_mv = -EINVAL;
 	rc = of_property_read_u32(node, "qcom,auto-recharge-vbat-mv",
 				&chip->dt.auto_recharge_vbat_mv);
+	if (!rc && IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		chip->dt.auto_recharge_vbat_mv = min(chip->dt.auto_recharge_vbat_mv,
+						     SWEET_TRIAL_RCHG_UV / 1000);
 	if (!rc && (chip->dt.auto_recharge_vbat_mv < 0)) {
 		pr_err("qcom,auto-recharge-vbat-mv is incorrect\n");
 		return -EINVAL;
@@ -3285,6 +3297,30 @@ static int smb5_init_hw(struct smb5 *chip)
 	int rc, type = 0;
 	u8 val = 0, mask = 0;
 	union power_supply_propval pval;
+
+	/* Reduce inherited setpoints before normal voting. Never raise them here. */
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
+		int inherited;
+
+		rc = smblib_get_charge_param(chg, &chg->param.fv, &inherited);
+		if (rc < 0)
+			return rc;
+		if (inherited > SWEET_TRIAL_FV_UV) {
+			rc = smblib_set_charge_param(chg, &chg->param.fv,
+						      SWEET_TRIAL_FV_UV);
+			if (rc < 0)
+				return rc;
+		}
+		rc = smblib_get_charge_param(chg, &chg->param.fcc, &inherited);
+		if (rc < 0)
+			return rc;
+		if (inherited > SWEET_TRIAL_FCC_UA) {
+			rc = smblib_set_charge_param(chg, &chg->param.fcc,
+						      SWEET_TRIAL_FCC_UA);
+			if (rc < 0)
+				return rc;
+		}
+	}
 
 	if (chip->dt.no_battery)
 		chg->fake_capacity = 50;

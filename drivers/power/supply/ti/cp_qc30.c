@@ -1432,6 +1432,10 @@ static int cp_qc30_probe(struct platform_device *pdev)
 	struct device *dev = &pdev->dev;
 	struct cp_qc30_data *chip;
 
+	/* Also refuse pump operation with an older overlay. */
+	if (IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET))
+		return -ENODEV;
+
 	pr_info("%s enter\n", __func__);
 
 	chip = devm_kzalloc(dev, sizeof(struct cp_qc30_data), GFP_KERNEL);

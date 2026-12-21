@@ -1239,7 +1239,7 @@ static int pl_fv_vote_callback(struct votable *votable, void *data,
 			cp_charge_enabled = pval.intval;
 	}
 
-	if (cp_charge_enabled) {
+	if (cp_charge_enabled && !IS_ENABLED(CONFIG_MACH_XIAOMI_SWEET)) {
 		pr_err("%s cp_enable, force fv : 4790000\n", __func__);
 		pval.intval = 4790000;
 	} else {
